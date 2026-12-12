@@ -1,0 +1,26 @@
+"""실행 중 바뀌는 파일(세션·상태·로고 캐시)을 데이터 저장소 폴더로 복사한다. 사용: python deploy/gh_save.py <대상폴더>"""
+import glob
+import os
+import shutil
+import sqlite3
+import sys
+
+DST = sys.argv[1]
+os.makedirs(DST, exist_ok=True)
+for name in ("hwangso.session", "premium.session"):
+    if os.path.exists(name):   # 텔레그램 세션(SQLite)은 쓰는 중에도 일관되게 백업 기능으로 복사
+        src, dst = sqlite3.connect(name), sqlite3.connect(os.path.join(DST, name))
+        src.backup(dst)
+        dst.close()
+        src.close()
+STATE = ["state.json", "state_user.json", "sports_state.json", "sports_state_vault.json", "premium_queue.json",
+         "popular_state.json", "extras_state.json", "welcome_state.json", "apisports_usage.json", "team_auto.json",
+         "player_ko.json", "para_state.json"]
+for name in STATE:
+    if os.path.exists(name):
+        shutil.copy2(name, os.path.join(DST, name))
+os.makedirs(os.path.join(DST, "assets", "logos"), exist_ok=True)
+for f in glob.glob("assets/logos/*"):
+    t = os.path.join(DST, f)
+    if not os.path.exists(t):
+        shutil.copy2(f, t)
