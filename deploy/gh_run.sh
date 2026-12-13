@@ -32,6 +32,7 @@ keep() {  # keep <이름> <파일>
     [ "$(date +%s)" -lt "$END" ] && { echo "$(date +%H:%M) 종료됨 - 10초 뒤 다시 켬" >> "/tmp/logs/$1.log"; sleep 10; }
   done
 }
+trap 'save; exit 0' TERM INT   # 실행이 취소돼도 마지막 상태를 저장
 keep sports sports.py &
 keep premium premium_editor.py &
 keep welcome welcome_bot.py &

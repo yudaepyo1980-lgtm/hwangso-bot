@@ -62,7 +62,7 @@ ICON = {"soccer": "⚽", "basketball": "🏀", "baseball": "⚾", "volleyball": 
 SPORT_KO = {"soccer": "축구", "basketball": "농구", "baseball": "야구", "volleyball": "배구"}
 WEEK = "월화수목금토일"
 FONT = "/System/Library/Fonts/AppleSDGothicNeo.ttc"
-NOTO = "/usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc"
+NOTO = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
 NOTO_BOLD = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
 LOGO = os.path.join(HERE, "assets", "logo_x4.png")
 
@@ -325,7 +325,12 @@ def font(size, bold=False):
     if os.path.exists(FONT):
         return ImageFont.truetype(FONT, size, index=6 if bold else 2)
     # 리눅스(깃허브 실행): 노토 산스 CJK 한국어 (ttc 안 1번이 KR)
-    return ImageFont.truetype(NOTO_BOLD if bold else NOTO, size, index=1)
+    f = NOTO_BOLD if bold else NOTO
+    if not os.path.exists(f):   # 배포판마다 파일 이름이 조금 달라서, 있는 노토 CJK 파일을 찾아 씀
+        import glob
+        c = sorted(glob.glob("/usr/share/fonts/**/NotoSansCJK*.tt[cf]", recursive=True))
+        f = next((x for x in c if ("Bold" in x) == bold), c[0] if c else f)
+    return ImageFont.truetype(f, size, index=1)
 
 
 def card_base(title, sub, rows_h):
