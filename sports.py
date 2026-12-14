@@ -53,6 +53,8 @@ _now_arg = argval("--now")
 SITE = "https://bulltv24.com/"
 SUPPORT = os.environ.get("SUPPORT_URL", "https://t.me/NUDETVcs")
 BUTTONS = {"inline_keyboard": [[{"text": "🔥 황소티비 바로가기", "url": SITE}, {"text": "🎁 이벤트 문의", "url": SUPPORT}]]}
+LIVE_URL = "https://bulltv24.com/sports/"   # 황소TV 실시간 중계 페이지
+LIVE_BUTTONS = {"inline_keyboard": [[{"text": "📺 지금 바로 중계 보기", "url": LIVE_URL}]] + BUTTONS["inline_keyboard"]}
 LEAGUES = [  # (종목, 리그 코드, 표시 이름) — 앞쪽일수록 먼저 보여 준다
     ("soccer", "uefa.champions", "UCL"), ("soccer", "eng.1", "EPL"), ("soccer", "esp.1", "라리가"),
     ("soccer", "ger.1", "분데스리가"), ("soccer", "ita.1", "세리에A"), ("soccer", "fra.1", "리그앙"),
@@ -1165,7 +1167,7 @@ def cycle(st):
                 group = group[room:]
             while group:
                 chunk, group = group[:LIVE_CAP], group[LIVE_CAP:]
-                r = send(card_live(chunk, 0), disable_web_page_preview=True)
+                r = send(card_live(chunk, 0), LIVE_BUTTONS, disable_web_page_preview=True)
                 if not r.get("ok"):
                     break
                 mid = r["result"]["message_id"]
@@ -1184,7 +1186,7 @@ def cycle(st):
             live["text"] = text
         elif text != live.get("text") and not DRY:
             r = bot.api("editMessageText", chat_id=TARGET, message_id=live["msg"], text=text, parse_mode="HTML",
-                        disable_web_page_preview=True, reply_markup=BUTTONS)
+                        disable_web_page_preview=True, reply_markup=LIVE_BUTTONS)
             if r.get("ok"):
                 live["text"] = text
         if tracked and all(e["state"] == "post" for e in tracked):   # 이 글의 경기가 모두 끝나면 마무리 (피드 오류로 비면 기다린다)
@@ -1194,7 +1196,7 @@ def cycle(st):
                     premium_edit(live["msg"], ftext, final=True)
                 else:
                   bot.api("editMessageText", chat_id=TARGET, message_id=live["msg"], text=ftext, parse_mode="HTML",
-                        disable_web_page_preview=True, reply_markup=BUTTONS)
+                        disable_web_page_preview=True, reply_markup=LIVE_BUTTONS)
             if not DRY:
                 bot.api("unpinChatMessage", chat_id=TARGET, message_id=live["msg"])
             fkey = f"final:{live['msg']}"
