@@ -54,7 +54,7 @@ SITE = "https://bulltv24.com/"
 SUPPORT = os.environ.get("SUPPORT_URL", "https://t.me/NUDETVcs")
 BUTTONS = {"inline_keyboard": [[{"text": "🔥 황소티비 바로가기", "url": SITE}, {"text": "🎁 이벤트 문의", "url": SUPPORT}]]}
 LIVE_URL = "https://bulltv24.com/sports/"   # 황소TV 실시간 중계 페이지
-LIVE_BUTTONS = {"inline_keyboard": [[{"text": "📺 지금 바로 중계 보기", "url": LIVE_URL}]] + BUTTONS["inline_keyboard"]}
+LIVE_BUTTONS = {"inline_keyboard": [[{"text": "📺 지금 바로 중계 보기", "url": LIVE_URL}]]}   # 라이브 글은 중계 버튼 하나만
 LEAGUES = [  # (종목, 리그 코드, 표시 이름) — 앞쪽일수록 먼저 보여 준다
     ("soccer", "uefa.champions", "UCL"), ("soccer", "eng.1", "EPL"), ("soccer", "esp.1", "라리가"),
     ("soccer", "ger.1", "분데스리가"), ("soccer", "ita.1", "세리에A"), ("soccer", "fra.1", "리그앙"),
