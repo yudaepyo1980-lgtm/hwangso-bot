@@ -430,6 +430,18 @@ async def vault_anim(client, name):
     return media
 
 
+CHAT_URL = "https://t.me/bulltv2028"
+
+
+def partner_rows(rows):
+    """업체 글(○○ 방문하기 버튼)이면 예약 게시 글과 똑같이 둘째 줄에 「이벤트 문의 · 황소TV 대화방」을 붙인다."""
+    flat = [b["text"] for r in rows for b in r]
+    if any("방문하기" in t for t in flat) and not any("이벤트 문의" in t for t in flat):
+        rows = rows + [[{"text": "🎁 이벤트 문의", "url": SUPPORT_URL or "https://t.me/NUDETVcs"},
+                        {"text": "💬 황소TV 대화방", "url": CHAT_URL}]]
+    return rows
+
+
 async def handle(client, tgt, m):
     raw = m.raw_text or ""
     if m.photo:
@@ -474,6 +486,7 @@ async def handle(client, tgt, m):
             r = [{"text": bot.rebrand(b.text), "url": bot.rebrand(b.url)} for b in row if getattr(b, "url", None)]
             if r:
                 rows.append(r)
+        rows = partner_rows(rows)
         text, _ = rebrand_with_entities(raw, None)
         p = {"id": m.id, "text": html.escape(text), "buttons": rows, "photo": None, "video": None}
         if DRY:
