@@ -423,11 +423,11 @@ def select_results(evs, max_rows=10):
     return groups, shown
 
 
-PER_CARD, MAX_CARDS = 10, 3
+PER_CARD, MAX_CARDS = 10, 6   # 주말엔 30경기가 넘어 3장(30경기)으로는 뒤 리그가 잘렸다 -> 6장(60경기)
 
 
 def paginate(evs, by_league=True):
-    """카드 한 장에 10경기씩 나눈다 (최대 3장 = 30경기). 결과 카드는 리그끼리 모아서 나눈다."""
+    """카드 한 장에 10경기씩 나눈다 (최대 6장 = 60경기). 결과 카드는 리그끼리 모아서 나눈다."""
     if by_league:
         order = list(dict.fromkeys(e["league"] for e in evs))
         evs = sorted(evs, key=lambda e: order.index(e["league"]))
