@@ -435,6 +435,8 @@ CHAT_URL = "https://t.me/bulltv2028"
 
 def partner_rows(rows):
     """업체 글(○○ 방문하기 버튼)이면 예약 게시 글과 똑같이 둘째 줄에 「이벤트 문의 · 황소TV 대화방」을 붙인다."""
+    urls = {p.get("button_text"): p.get("button_url") for p in _load("vault_posts.json", [])}
+    rows = [[dict(b, url=urls.get(b["text"]) or b["url"]) for b in r] for r in rows]   # 방문 주소는 보관함 목록(제휴사정보 시트 기준)으로 통일
     flat = [b["text"] for r in rows for b in r]
     if any("방문하기" in t for t in flat) and not any("이벤트 문의" in t for t in flat):
         rows = rows + [[{"text": "🎁 이벤트 문의", "url": SUPPORT_URL or "https://t.me/NUDETVcs"},
