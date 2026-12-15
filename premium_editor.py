@@ -32,11 +32,60 @@ def premium(txt, pe):
     return pat.sub(lambda m: f'<tg-emoji emoji-id="{pe[m.group(0).rstrip(chr(0xFE0F))]}">{m.group(0)}</tg-emoji>', txt)
 
 
+# 다른 채널 글(황소티비 점검채널 등): 그 작업이 공개 저장소에 [{"chat","id","text"(tg-emoji 들어간 HTML),"t"}] 를 올려 두면
+# 여기서 읽어 같은 내용으로 고쳐 프리미엄 이모지를 입힌다. 주인 계정이 그 채널 관리자(글 수정 권한)여야 한다.
+EXTRA_URLS = [u for u in os.environ.get(
+    "PREMIUM_EXTRA_URLS",
+    "https://raw.githubusercontent.com/yudaepyo1980-lgtm/hwangso-domain-check/main/premium_post.json").split() if u]
+EXTRA_EVERY = 90
+
+
+def fetch_extra():
+    import urllib.request
+    out = []
+    for u in EXTRA_URLS:
+        try:
+            with urllib.request.urlopen(f"{u}?t={int(time.time())}", timeout=15) as r:
+                out += json.loads(r.read().decode("utf-8"))
+        except Exception:
+            pass
+    return out
+
+
+async def apply_extra(c, done, chats):
+    posts = await asyncio.get_running_loop().run_in_executor(None, fetch_extra)
+    now = time.time()
+    for p in posts:
+        key = f"{p.get('chat')}:{p.get('id')}"
+        if now - p.get("t", 0) > 86400 or done.get(key) == p.get("text"):
+            continue
+        try:
+            chat = int(p["chat"])
+            if chat not in chats:
+                chats[chat] = await c.get_entity(types.PeerChannel(abs(chat) - 10 ** 12))
+            text, ents = thtml.parse(p["text"])
+            await c.edit_message(chats[chat], int(p["id"]), text, formatting_entities=ents, link_preview=False)
+            print("다른 채널 글 프리미엄 이모지 적용", key, flush=True)
+        except errors.MessageNotModifiedError:
+            pass
+        except errors.FloodWaitError as e:
+            print("잠시 제한, 기다림", e.seconds, flush=True)
+            await asyncio.sleep(e.seconds + 5)
+            continue
+        except ConnectionError:
+            raise
+        except Exception as e:
+            print("다른 채널 글 편집 실패", key, type(e).__name__, e, flush=True)
+        done[key] = p.get("text")           # 성공·실패 모두 같은 내용으로 다시 시도하지 않는다
+        await asyncio.sleep(3)
+
+
 async def main():
     c = TelegramClient(os.path.join(HERE, "premium"), int(os.environ["API_ID"]), os.environ["API_HASH"])
     await c.start()
     ch = await c.get_entity(types.PeerChannel(abs(TARGET) - 10 ** 12))
     applied, last = {}, {}
+    extra_done, extra_chats, extra_at = {}, {}, 0
     print("프리미엄 이모지 편집기 시작", flush=True)
     while True:
         if not c.is_connected():
@@ -71,6 +120,13 @@ async def main():
                 print("편집 실패", mid, type(e).__name__, e, flush=True)
                 applied[mid] = it["text"]          # 같은 내용으로 계속 재시도하지 않는다
             await asyncio.sleep(3)
+        if EXTRA_URLS and time.time() - extra_at > EXTRA_EVERY:
+            extra_at = time.time()
+            try:
+                await apply_extra(c, extra_done, extra_chats)
+            except ConnectionError as e:
+                print("편집 실패(연결 끊김) - 다시 시작합니다", e, flush=True)
+                raise SystemExit(1)
         # 오래된 항목 정리
         if any(now - it.get("t", now) > 86400 for it in q.values()):
             q = {k: v for k, v in q.items() if now - v.get("t", now) <= 86400}
