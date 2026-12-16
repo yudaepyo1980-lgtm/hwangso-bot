@@ -1,7 +1,8 @@
 """황소TV 스포츠 자동 게시 (축구·야구·농구).
 
 하루 글 5가지
-  07시  지난 경기 결과 카드 (그림 한 장 + 한 줄 요약)
+  경기 후  끝난 경기 결과 카드 바로 (실시간 글이 모두 끝나면)
+  07시  위에서 빠진 지난 경기 결과 카드 (그림 한 장 + 한 줄 요약)
   12시  오늘의 승부예측 투표 (텔레그램 투표)
   17시  오늘~내일 아침 중계 편성표 카드 (그림 한 장)
   경기 중  계속 고쳐 쓰는 실시간 글 하나 (상태 첫 줄, 진행 막대, 고정폭 점수판, 득점·카드, 갱신 시각, 🔴↔⭕ 깜빡임, 맨 위 고정)
@@ -1200,13 +1201,15 @@ def cycle(st):
             if not DRY:
                 bot.api("unpinChatMessage", chat_id=TARGET, message_id=live["msg"])
             fkey = f"final:{live['msg']}"
-            # 결과 그림은 아침 7시 하루 한 번이 원칙. 7시에 아직 진행 중이라 그 그림에 못 들어간 경기(아침 NBA 등)만 여기서 따로 올린다.
-            b7 = last_results_boundary(n)
-            late = [e for e in tracked if e["start"] < b7 and e["id"] not in set(st.get("carded", []))]
+            # 경기가 끝나면 바로 결과 그림을 올린다 (예전엔 다음 날 아침 7시까지 기다려 너무 늦었다).
+            # 여기서 올린 경기는 carded 에 남아 아침 7시 결과 그림에서는 빠진다.
+            late = [e for e in tracked if e["id"] not in set(st.get("carded", []))]
             if late and fkey not in st["done"]:
                 day = min(e["start"] for e in late)
                 imgs, ids = results_cards(late, day)
-                if send_cards(imgs, results_caption(late), "final").get("ok"):
+                t = ([e for e in late if e["sport"] == "soccer"] or late)[0]
+                head = (f"🏁 <b>경기 결과</b> — {esc(t['away']['full'])} {esc(t['away']['score'])}–{esc(t['home']['score'])} {esc(t['home']['full'])}")
+                if send_cards(imgs, results_caption(late, head), "final").get("ok"):
                     st["done"][fkey] = 1
                     st["carded"] = (st.get("carded", []) + ids)[-400:]
             lives.remove(live)
