@@ -30,4 +30,5 @@ jobs:
           DOTENV: ${{ secrets.DOTENV }}
           DATA_REPO: ${{ secrets.DATA_REPO }}
           DATA_DEPLOY_KEY: ${{ secrets.DATA_DEPLOY_KEY }}
+          PARTNERS_SHEET_URL: ${{ secrets.PARTNERS_SHEET_URL }}
         run: sh deploy/gh_run.sh

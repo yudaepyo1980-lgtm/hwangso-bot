@@ -1,5 +1,5 @@
 #!/bin/sh
-# GitHub Actions 실행용: 데이터 복원 → 황소 봇 4개 약 5시간 55분 실행 → 데이터 저장.
+# GitHub Actions 실행용: 데이터 복원 → 황소 봇 5개 약 5시간 55분 실행 → 데이터 저장.
 # 비밀 값(.env 내용, 데이터 저장소 주소와 열쇠)은 저장소의 Secrets 에서만 가져옵니다.
 set -e
 export TZ=Asia/Seoul
@@ -37,6 +37,7 @@ keep sports sports.py &
 keep premium premium_editor.py &
 keep welcome welcome_bot.py &
 keep mirror mirror_user.py &
+keep partners partners_daily.py &
 ( while [ "$(date +%s)" -lt "$END" ]; do sleep 600; save; done ) &
 SAVER=$!
 wait_all() { while [ "$(date +%s)" -lt "$END" ]; do sleep 30; done; }

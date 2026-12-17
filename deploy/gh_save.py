@@ -19,6 +19,9 @@ STATE = ["state.json", "state_user.json", "sports_state.json", "sports_state_vau
 for name in STATE:
     if os.path.exists(name):
         shutil.copy2(name, os.path.join(DST, name))
+if os.path.exists("out_partners/posted.json"):   # 파트너스 일일보고 게시 기록 (중복 게시 방지)
+    os.makedirs(os.path.join(DST, "out_partners"), exist_ok=True)
+    shutil.copy2("out_partners/posted.json", os.path.join(DST, "out_partners", "posted.json"))
 os.makedirs(os.path.join(DST, "assets", "logos"), exist_ok=True)
 for f in glob.glob("assets/logos/*"):
     t = os.path.join(DST, f)
