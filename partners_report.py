@@ -43,8 +43,11 @@ def fetch_rows():
     text = urllib.request.urlopen(url, timeout=120).read().decode("utf-8")
     rows = [r[:2] for r in csv.reader(io.StringIO(text)) if len(r) >= 2]
     if not rows or rows[0][0] != "제휴사":
-        raise SystemExit(f"시트 응답 이상: {text[:200]}")
-    return [(c, d) for c, d in rows[1:] if c and d]
+        raise RuntimeError("시트 응답 이상 (머리글 없음)")
+    out = [(c, d) for c, d in rows[1:] if c and d]
+    if not out:
+        raise RuntimeError("시트 응답 이상 (가입 행이 하나도 없음)")
+    return out
 
 
 def load_rows(path):
@@ -134,15 +137,8 @@ def build_html(day, days, per_comp):
            + f'<line x1="{PL}" x2="{W - PR}" y1="{H - PB}" y2="{H - PB}" stroke="#4a515c" stroke-width="2"/>'
            + "".join(bars) + "".join(labels) + "</svg>")
 
-    # 업체별 누적
-    comps = per_comp.most_common()
-    cmax = comps[0][1] if comps else 1
-    crow = "".join(
-        f'<div class="cr"><span class="cn">{html.escape(c)}</span><span class="cb"><i style="width:{max(2, 100 * v / cmax):.1f}%"></i></span>'
-        f'<span class="cv">{v:,}</span><span class="cy">{yplus(c)}</span></div>' for c, v in comps[:10])
     extra = 0
     full = ""   # 전체 업체표는 별도 이미지(build_table_pages)로 나눈다
-    active = sum(1 for _, v in comps if v > 0)
 
     m = day.month
     best_txt = ", ".join(f"{d.day}일" for d in best_days[:3]) or "-"
@@ -218,9 +214,7 @@ body{{width:1080px;height:{height}px;background:#0e1014;font-family:"Apple SD Go
 </div>
 <div class="sec">일자별 신규가입<span>단위: 명</span></div>
 <div class="chart">{svg}</div>
-<div class="sec" style="display:none">제휴업체별 누적<span>{m}월 누적 · {(f"상위 10곳 · 전체 {active}곳 순위는 다음 장 ▶" if len(comps) > 10 else f"{active}곳")}</span></div>
-<div class="comp" style="display:none">{crow}</div>
-<div class="note">업체별 누적·어제 신규는 다음 글 <b>업체별 인원보고</b>에서 확인하세요 ▶</div>
+<div class="note">업체별 하루 가입자는 다음 글 <b>업체별 인원보고</b>에서 확인하세요 ▶</div>
 {full}
 </div>
 <div class="foot"><div class="ch"><span>Google Ads</span><span>Meta Ads</span><span>TikTok Ads</span><span>YouTube Ads</span><span>X</span><span>Telegram Ads</span></div><b>황소TV 파트너스</b></div>
@@ -267,22 +261,25 @@ def visible(t):
     return len(v.encode("utf-16-le")) // 2
 
 
+def day_comps():
+    """그날(전날) 가입이 있는 업체만 많은 순으로 [(업체, 인원), ...]. summarize() 다음에 쓴다."""
+    return EXTRA.get("yday_comp", collections.Counter()).most_common()
+
+
 def build_comp_caption(day, per_comp):
-    """업체별 인원보고 글. 텔레그램 사진 글 한도(1024자)를 넘지 않게 목록 길이를 맞춘다."""
-    m = day.month
-    comps = per_comp.most_common()
+    """업체별 인원보고 글 (전날 하루 가입자 기준). 사진 글 한도(1024자)에 맞춰 목록 길이를 맞춘다."""
+    comps = day_comps()
     total = sum(v for _, v in comps)
-    yc = EXTRA.get("yday_comp", {})
-    ytot = sum(yc.values())
     medals = ["🥇", "🥈", "🥉"]
-    top = "\n".join(f"{medals[i]} {html.escape(c)} — {v:,}명" + (f" (어제 +{yc[c]})" if yc.get(c) else "")
-                     for i, (c, v) in enumerate(comps[:3]))
-    head = (f"🏷 황소TV {m}월 업체별 신규가입 현황\n\n"
-            f"🤝 제휴업체 {len(comps)}곳 · 누적 {total:,}명\n"
-            f"📅 어제({m}/{day.day}) {sum(1 for v in yc.values() if v)}곳에서 {ytot:,}명 가입\n"
+    top = "\n".join(f"{medals[i]} {html.escape(c)} — {v:,}명" for i, (c, v) in enumerate(comps[:3])) or "집계된 가입이 없습니다"
+    head = (f"🏷 황소TV {day.month}월 {day.day}일 업체별 신규가입 현황\n\n"
+            f"📅 {day.month}월 {day.day}일 하루 {len(comps)}곳에서 {total:,}명 가입\n"
             f"━━━━━━━━━━━━━\n{top}\n━━━━━━━━━━━━━\n")
-    tail = "☝️탭하면 전체 보기\n━━━━━━━━━━━━━\n\n파트너 여러분 덕분에 오늘도 성장합니다 🙏\n\n" + footer()
-    lines = [f"{i + 1}. {html.escape(c)} {v:,}명" + (f" (+{yc[c]})" if yc.get(c) else "") for i, (c, v) in enumerate(comps)]
+    end = "\n파트너 여러분 덕분에 오늘도 성장합니다 🙏\n\n" + footer()
+    if not comps:
+        return head + end
+    tail = "☝️탭하면 전체 보기\n━━━━━━━━━━━━━\n" + end
+    lines = [f"{i + 1}. {html.escape(c)} {v:,}명" for i, (c, v) in enumerate(comps)]
     budget = 1010 - visible(head) - visible(tail) - 60
     shown = []
     for ln in lines:
@@ -299,30 +296,23 @@ def links_block(key):
     return "\n".join(f'• <a href="{html.escape(u)}">{html.escape(t)}</a>' for t, u in CFG.get(key, []) if u)
 
 
-def yplus(c):
-    v = EXTRA.get("yday_comp", {}).get(c, 0)
-    return f"+{v}" if v else ""
-
-
 PER_PAGE = 40   # 업체표 한 장에 들어가는 업체 수 (2열 x 20줄)
 
 
 def build_table_pages(day, per_comp):
-    """업체가 10곳을 넘으면 전체 업체 순위표를 크게 보이는 여러 장으로 만든다. [(height, html), ...]"""
-    comps = per_comp.most_common()
-    if not comps:
-        return []
-    cmax = comps[0][1] or 1
+    """전날 가입이 있는 업체 순위표 (40곳씩 한 장). 0명인 날도 한 장은 만든다. [(height, html), ...]"""
+    comps = day_comps()
+    total = sum(v for _, v in comps)
+    cmax = comps[0][1] if comps else 1
     pages = []
-    n_pages = -(-len(comps) // PER_PAGE)
+    n_pages = max(1, -(-len(comps) // PER_PAGE))
     for pi in range(n_pages):
         chunk = list(enumerate(comps))[pi * PER_PAGE:(pi + 1) * PER_PAGE]
-        rows_n = -(-len(chunk) // 2)
+        rows_n = max(1, -(-len(chunk) // 2))
         cells = "".join(
             f'<div class="r{" t3" if i < 3 else ""}"><span class="k">{i + 1}</span><span class="n">{html.escape(c)}</span>'
-            f'<span class="b"><i style="width:{max(3, 100 * v / cmax):.1f}%"></i></span><span class="v">{v:,}<em>명</em></span><span class="y">{yplus(c)}</span></div>'
-            for i, (c, v) in chunk)
-        a, b = chunk[0][0] + 1, chunk[-1][0] + 1
+            f'<span class="b"><i style="width:{max(3, 100 * v / cmax):.1f}%"></i></span><span class="v">{v:,}<em>명</em></span></div>'
+            for i, (c, v) in chunk) or '<div class="none">집계된 가입이 없습니다</div>'
         height = 330 + rows_n * 62
         pages.append((height, f"""<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><style>
 *{{box-sizing:border-box;margin:0;padding:0}}
@@ -344,14 +334,14 @@ h2 span{{font-size:22px;color:#9aa1ad;font-weight:700;margin-left:12px;letter-sp
 .b i{{display:block;height:100%;background:#8b929e;border-radius:0 5px 5px 0}}
 .t3 .b i{{background:#e3172f}}
 .v{{width:84px;text-align:right;font-size:25px;font-weight:900}}
-.y{{width:46px;text-align:right;font-size:17px;font-weight:800;color:#ff6a7a}}
+.none{{grid-column:1/-1;font-size:24px;font-weight:700;color:#9aa1ad;line-height:52px}}
 .v em{{font-style:normal;font-size:15px;color:#9aa1ad;margin-left:2px}}
 .pg{{position:absolute;left:56px;right:56px;bottom:40px;display:flex;justify-content:space-between;font-size:18px;color:#7d8490;font-weight:700}}
 </style></head><body><div class="glow"></div><div class="wrap">
 <div class="top"><img src="file://{HERE}/assets/logo_x4.png"><div class="tag"><b>PARTNERS REPORT</b><span>{day.year}.{day.month:02d}.{day.day:02d} 기준</span></div></div>
-<h2>{day.month}월 업체별 인원보고<span>{a}위 ~ {b}위 · 전체 {len(comps)}곳 · 어제 {sum(1 for c, _ in comps if yplus(c))}곳 가입</span></h2>
+<h2>{day.month}월 {day.day}일 업체별 인원보고<span>{len(comps)}곳 · 총 {total:,}명 가입</span></h2>
 <div class="grid">{cells}</div></div>
-<div class="pg"><span>{day.month}월 1일 ~ {day.day}일 누적 · 많은 순 · <b style="color:#ff6a7a">+n</b> = 어제({day.month}/{day.day}) 신규</span><span>{pi + 1} / {n_pages}</span></div>
+<div class="pg"><span>{day.month}월 {day.day}일 하루 신규가입 · 많은 순</span><span>{pi + 1} / {n_pages}</span></div>
 </body></html>"""))
     return pages
 
@@ -385,6 +375,21 @@ def send_album(pngs, caption):
     if r.get("ok"):
         r["result"] = r["result"][0]   # 첫 장(글이 붙은 사진)의 message_id
     return r
+
+
+def edit_photo(message_id, png, caption=None):
+    """이미 올린 글의 사진(과 글)을 바꾼다. 새 글은 올라가지 않는다."""
+    b = "----" + uuid.uuid4().hex
+    media = {"type": "photo", "media": "attach://p"}
+    if caption is not None:
+        media.update(caption=caption, parse_mode="HTML")
+    parts = [f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+             for k, v in (("chat_id", CFG["chat_id"]), ("message_id", message_id), ("media", json.dumps(media, ensure_ascii=False)))]
+    parts.append(f'--{b}\r\nContent-Disposition: form-data; name="p"; filename="report.png"\r\nContent-Type: image/png\r\n\r\n'.encode()
+                 + open(png, "rb").read() + f"\r\n--{b}--\r\n".encode())
+    req = urllib.request.Request(f"https://api.telegram.org/bot{env('BOT_TOKEN')}/editMessageMedia", data=b"".join(parts),
+                                 headers={"Content-Type": f"multipart/form-data; boundary={b}"})
+    return json.load(urllib.request.urlopen(req, timeout=60))
 
 
 def make_images(day, days, per_comp, tag=""):
@@ -453,29 +458,14 @@ def send_scheduled(daily, cap, comp_pngs, cap2, when):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def channel_has_today():
-    """채널에 오늘(한국시간) 올라간 일자별 보고(📊 황소TV ...)가 있는지 회원관리팀 계정으로 확인."""
-    import asyncio, shutil, tempfile
-    from telethon import TelegramClient, types
-    tmp = tempfile.mkdtemp()
-    shutil.copy(os.path.join(HERE, "hwangso.session"), os.path.join(tmp, "s.session"))
-
-    async def run():
-        c = TelegramClient(os.path.join(tmp, "s"), int(env("API_ID")), env("API_HASH"))
-        await c.connect()
-        ch = await c.get_entity(types.PeerChannel(int(str(CFG["chat_id"])[4:])))
-        today = dt.datetime.now(KST).date()
-        async for m in c.iter_messages(ch, limit=20):
-            if m.date.astimezone(KST).date() == today and (m.message or "").startswith("📊 황소TV"):
-                await c.disconnect()
-                return True
-        await c.disconnect()
-        return False
-
-    try:
-        return asyncio.run(run())
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+def github_posted(day):
+    """깃허브가 그 기준일 보고를 이미 올렸는지 비공개 저장소의 게시 기록으로 확인 (10분마다 저장됨).
+    텔레그램 로그인(hwangso.session)은 깃허브 봇이 쓰는 중이라 맥에서 같이 쓰지 않는다. 확인 못 하면 오류로 멈춘다."""
+    r = subprocess.run(["gh", "api", "repos/yudaepyo1980-lgtm/hwangso-bot-data/contents/files/out_partners/posted.json",
+                        "-H", "Accept: application/vnd.github.raw"], capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise SystemExit("깃허브 게시 기록을 못 읽어서 올리지 않고 멈춤: " + r.stderr.strip()[:200])
+    return day.isoformat() in json.loads(r.stdout)
 
 
 def send_photo(png, caption):
@@ -512,7 +502,7 @@ def main():
     if dry:
         print("dry-run: 게시 안 함")
         return
-    if "--if-missing" in sys.argv and channel_has_today():   # 맥 예비용: 깃허브가 이미 올렸으면 건너뜀
+    if "--if-missing" in sys.argv and github_posted(day):   # 맥 예비용: 깃허브가 이미 올렸으면 건너뜀
         print("채널에 오늘 보고가 이미 있음 (깃허브 게시) - 건너뜀")
         return
     posted_path = os.path.join(OUT, "posted.json")
