@@ -13,13 +13,25 @@ printf '%s\n' "$DOTENV" > .env
 cp -a /tmp/data/files/. . 2>/dev/null || true   # 세션·상태 파일을 원래 자리로
 mkdir -p /tmp/logs
 
+# 데이터 저장소에 올리기. 다른 곳에서 먼저 올린 게 있으면 합치고, 같은 파일이 겹치면 지금 돌고 있는 봇의 상태를 쓴다.
+push_data() {
+  git push -q origin HEAD 2>/dev/null && return 0
+  git fetch -q origin || return 1
+  if ! git -c user.name=bot -c user.email=bot@users.noreply.github.com rebase -q -X theirs '@{u}' >/dev/null 2>&1; then
+    git rebase --abort 2>/dev/null || true
+    git -c user.name=bot -c user.email=bot@users.noreply.github.com merge -q -s ours -m "data 합침" '@{u}' >/dev/null 2>&1 || return 1
+  fi
+  git push -q origin HEAD 2>/dev/null
+}
+
 save() {
+  git -C /tmp/data rebase --abort 2>/dev/null || true     # 지난번 합치기가 도중에 멈췄으면 먼저 푼다 (안 풀면 그 뒤 저장이 전부 막힌다)
   python deploy/gh_save.py /tmp/data/files
   for f in /tmp/logs/*.log; do tail -n 200 "$f" > "/tmp/data/last_$(basename "$f")" 2>/dev/null || true; done
   cd /tmp/data
   git add -A
   git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "data $(date +%m-%d_%H:%M)" || true
-  git push -q origin HEAD 2>/dev/null || { git pull -q --rebase && git push -q origin HEAD; } || true
+  push_data || { sleep 5; push_data; } || echo "$(date +%H:%M) 상태 저장 실패 - 다음 차례에 다시 시도"
   cd - >/dev/null
 }
 
