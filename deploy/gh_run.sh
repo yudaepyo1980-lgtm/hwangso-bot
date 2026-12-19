@@ -26,6 +26,7 @@ push_data() {
 
 save() {
   git -C /tmp/data rebase --abort 2>/dev/null || true     # 지난번 합치기가 도중에 멈췄으면 먼저 푼다 (안 풀면 그 뒤 저장이 전부 막힌다)
+  git -C /tmp/data fetch -q origin 2>/dev/null || true      # 맥 예비 작업이 남긴 게시 기록을 합치려고 먼저 받아 둔다
   python deploy/gh_save.py /tmp/data/files
   for f in /tmp/logs/*.log; do tail -n 200 "$f" > "/tmp/data/last_$(basename "$f")" 2>/dev/null || true; done
   cd /tmp/data
@@ -36,7 +37,7 @@ save() {
 }
 
 # 봇 출력은 공개되는 실행 기록에 남지 않게 파일로만 보냄. 한 프로그램이 죽으면 그것만 다시 켬(맥의 launchd KeepAlive 역할)
-END=$(( $(date +%s) + 21300 ))
+END=$(python deploy/gh_end.py)   # 약 5시간 55분 뒤 (아침 9시 보고에 교대가 걸리지 않게 조정)
 keep() {  # keep <이름> <파일>
   while [ "$(date +%s)" -lt "$END" ]; do
     left=$(( END - $(date +%s) ))
@@ -50,7 +51,12 @@ keep premium premium_editor.py &
 keep welcome welcome_bot.py &
 keep mirror mirror_user.py &
 keep partners partners_daily.py &
-( while [ "$(date +%s)" -lt "$END" ]; do sleep 600; save; done ) &
+( while [ "$(date +%s)" -lt "$END" ]; do      # 10분마다 저장. /tmp/save_now 가 생기면(보고 게시 직후) 바로 저장
+    n=0
+    while [ "$n" -lt 120 ] && [ ! -f /tmp/save_now ]; do sleep 5; n=$((n + 1)); done
+    rm -f /tmp/save_now
+    save
+  done ) &
 SAVER=$!
 wait_all() { while [ "$(date +%s)" -lt "$END" ]; do sleep 30; done; }
 wait_all

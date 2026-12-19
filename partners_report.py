@@ -458,16 +458,6 @@ def send_scheduled(daily, cap, comp_pngs, cap2, when):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def github_posted(day):
-    """깃허브가 그 기준일 보고를 이미 올렸는지 비공개 저장소의 게시 기록으로 확인 (10분마다 저장됨).
-    텔레그램 로그인(hwangso.session)은 깃허브 봇이 쓰는 중이라 맥에서 같이 쓰지 않는다. 확인 못 하면 오류로 멈춘다."""
-    r = subprocess.run(["gh", "api", "repos/yudaepyo1980-lgtm/hwangso-bot-data/contents/files/out_partners/posted.json",
-                        "-H", "Accept: application/vnd.github.raw"], capture_output=True, text=True, timeout=60)
-    if r.returncode:
-        raise SystemExit("깃허브 게시 기록을 못 읽어서 올리지 않고 멈춤: " + r.stderr.strip()[:200])
-    return day.isoformat() in json.loads(r.stdout)
-
-
 def send_photo(png, caption):
     token = env("BOT_TOKEN")
     b = "----" + uuid.uuid4().hex
@@ -483,6 +473,9 @@ def send_photo(png, caption):
 
 
 def main():
+    if "--if-missing" in sys.argv:   # 맥 예비용: 깃허브가 못 올렸을 때만 대신 올림
+        import partners_daily
+        return partners_daily.backup()
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     dry = "--dry-run" in sys.argv
     if "--date" in sys.argv:
@@ -501,9 +494,6 @@ def main():
           "일자별 1장 + 업체별", len(comp_pngs), "장", daily)
     if dry:
         print("dry-run: 게시 안 함")
-        return
-    if "--if-missing" in sys.argv and github_posted(day):   # 맥 예비용: 깃허브가 이미 올렸으면 건너뜀
-        print("채널에 오늘 보고가 이미 있음 (깃허브 게시) - 건너뜀")
         return
     posted_path = os.path.join(OUT, "posted.json")
     posted = json.load(open(posted_path)) if os.path.exists(posted_path) else {}
