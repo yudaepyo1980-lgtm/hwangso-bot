@@ -1190,6 +1190,18 @@ def cycle(st):
                         disable_web_page_preview=True, reply_markup=LIVE_BUTTONS)
             if r.get("ok"):
                 live["text"] = text
+        # 경기가 끝나는 대로 결과 그림을 올린다 (예전엔 한 글에 묶인 마지막 경기가 끝날 때까지 기다려 몇 시간씩 늦었다).
+        # 비슷한 때 끝난 경기는 RESULT_GATHER 초 동안 모아서 한 장으로 올린다.
+        fin = st.setdefault("fin_seen", {})
+        carded_now = set(st.get("carded", []))
+        ended = [e for e in tracked if e["state"] == "post" and e["id"] not in carded_now]
+        for e in ended:
+            fin.setdefault(e["id"], time.time())
+        if ended and not all(e["state"] == "post" for e in tracked) \
+                and time.time() - min(fin[e["id"]] for e in ended) >= RESULT_GATHER:
+            post_results(st, ended)
+        if len(fin) > 300:
+            st["fin_seen"] = dict(list(fin.items())[-150:])
         if tracked and all(e["state"] == "post" for e in tracked):   # 이 글의 경기가 모두 끝나면 마무리 (피드 오류로 비면 기다린다)
             if not DRY:
                 ftext = card_live(tracked, live["tick"], final=True)       # 실시간 글을 '경기 종료' 최종 모습으로 고친다
@@ -1201,21 +1213,31 @@ def cycle(st):
             if not DRY:
                 bot.api("unpinChatMessage", chat_id=TARGET, message_id=live["msg"])
             fkey = f"final:{live['msg']}"
-            # 경기가 끝나면 바로 결과 그림을 올린다 (예전엔 다음 날 아침 7시까지 기다려 너무 늦었다).
+            # 묶음의 마지막 경기까지 끝났으면 아직 결과가 안 나간 경기를 바로 올린다.
             # 여기서 올린 경기는 carded 에 남아 아침 7시 결과 그림에서는 빠진다.
             late = [e for e in tracked if e["id"] not in set(st.get("carded", []))]
             if late and fkey not in st["done"]:
-                day = min(e["start"] for e in late)
-                imgs, ids = results_cards(late, day)
-                t = ([e for e in late if e["sport"] == "soccer"] or late)[0]
-                head = (f"🏁 <b>경기 결과</b> — {esc(t['away']['full'])} {esc(t['away']['score'])}–{esc(t['home']['score'])} {esc(t['home']['full'])}")
-                if send_cards(imgs, results_caption(late, head), "final").get("ok"):
+                if post_results(st, late):
                     st["done"][fkey] = 1
-                    st["carded"] = (st.get("carded", []) + ids)[-400:]
             lives.remove(live)
     save_state(st)
     if len(st["done"]) > 400:                   # 오래된 기록 정리
         st["done"] = dict(list(st["done"].items())[-200:])
+
+
+RESULT_GATHER = 15 * 60   # 경기가 끝난 뒤 이만큼(초) 기다렸다가, 그사이 끝난 경기와 묶어 결과 그림을 올린다
+
+
+def post_results(st, evs):
+    """끝난 경기들의 결과 그림을 올리고 carded 에 적는다. 성공하면 True."""
+    day = min(e["start"] for e in evs)
+    imgs, ids = results_cards(evs, day)
+    t = ([e for e in evs if e["sport"] == "soccer"] or evs)[0]
+    head = (f"🏁 <b>경기 결과</b> — {esc(t['away']['full'])} {esc(t['away']['score'])}–{esc(t['home']['score'])} {esc(t['home']['full'])}")
+    if send_cards(imgs, results_caption(evs, head), "final").get("ok"):
+        st["carded"] = (st.get("carded", []) + ids)[-400:]
+        return True
+    return False
 
 
 def main():
