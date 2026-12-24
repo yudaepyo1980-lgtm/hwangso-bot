@@ -12,6 +12,7 @@ git clone -q --depth 1 "git@github.com:${DATA_REPO}.git" /tmp/data
 printf '%s\n' "$DOTENV" > .env
 cp -a /tmp/data/files/. . 2>/dev/null || true   # 세션·상태 파일을 원래 자리로
 mkdir -p /tmp/logs
+[ -f deploy/oneshot.json ] && { timeout 300 python -u oneshot_swap.py >> /tmp/logs/oneshot.log 2>&1 || true; }   # 한 번만 하는 배너 교체 (봇 켜기 전에, 같은 세션이 겹치지 않게)
 
 # 데이터 저장소에 올리기. 다른 곳에서 먼저 올린 게 있으면 합치고, 같은 파일이 겹치면 지금 돌고 있는 봇의 상태를 쓴다.
 push_data() {

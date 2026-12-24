@@ -17,7 +17,7 @@ for name in ("hwangso.session", "premium.session"):
         src.close()
 STATE = ["state.json", "state_user.json", "sports_state.json", "sports_state_vault.json", "premium_queue.json",
          "popular_state.json", "extras_state.json", "welcome_state.json", "apisports_usage.json", "team_auto.json",
-         "player_ko.json", "para_state.json"]
+         "player_ko.json", "para_state.json", "oneshot_done.txt"]
 for name in STATE:
     if os.path.exists(name):
         shutil.copy2(name, os.path.join(DST, name))
