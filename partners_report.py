@@ -47,7 +47,35 @@ def fetch_rows():
     out = [(c, d) for c, d in rows[1:] if c and d]
     if not out:
         raise RuntimeError("시트 응답 이상 (가입 행이 하나도 없음)")
+    fetch_active(url, {c.strip() for c, _ in out})
     return out
+
+
+ACTIVE = []   # 제휴 중인 업체 이름 (제휴사정보 활성 Y)
+
+
+def fetch_active(url, known):
+    """같은 시트의 '제휴중' 탭에서 제휴 중인 업체 이름을 읽어 ACTIVE 에 둔다.
+    못 읽으면 마지막으로 읽은 목록을 쓰고, 그것도 없으면 오류로 알린다."""
+    import csv, io
+    import urllib.parse
+    cache = os.path.join(OUT, "active.json")
+    try:
+        u = url.split("&sheet=")[0] + "&headers=1&sheet=" + urllib.parse.quote("제휴중")
+        text = urllib.request.urlopen(u, timeout=60).read().decode("utf-8")
+        rows = [r[0].strip() for r in csv.reader(io.StringIO(text)) if r and r[0].strip()]
+        names = list(dict.fromkeys(rows[1:]))
+        if not rows or rows[0] != "제휴중업체" or not names or any(n.startswith("#") for n in names) or not known & set(names):
+            raise RuntimeError("제휴중 탭 응답 이상")
+        os.makedirs(OUT, exist_ok=True)
+        with open(cache, "w") as f:
+            json.dump(names, f, ensure_ascii=False)
+    except Exception as e:
+        if not ACTIVE and not os.path.exists(cache):
+            raise
+        names = ACTIVE or json.load(open(cache))
+        print("제휴 중 업체 목록을 못 읽어 마지막 목록을 씀:", repr(e), flush=True)
+    ACTIVE[:] = names
 
 
 def load_rows(path):
@@ -90,14 +118,14 @@ def summarize(rows, day):
         elif pm_last.strftime("%Y-%m") == d[:7] and d <= pm_end.isoformat():
             prev_total += 1
     EXTRA.clear()
-    since = (day - dt.timedelta(days=ACTIVE_DAYS - 1)).isoformat()
+    since = (day - dt.timedelta(days=RANK_DAYS - 1)).isoformat()
     recent = collections.Counter(c.strip() or "기타" for c, d in rows if since <= d.strip()[:10] <= day.isoformat())
     EXTRA.update(recent=recent, yday_comp=yc, prev_total=prev_total, pm=pm_last.month, pm_end=pm_end.day)
     return days, per_comp
 
 
 EXTRA = {}
-ACTIVE_DAYS = 30   # 최근 며칠 안에 가입이 있던 업체를 업체별 보고에 넣을지 (그날 0명이어도 표기)
+RANK_DAYS = 30   # 그날 인원이 같은 업체끼리 순서를 정할 때 보는 기간
 
 
 def build_html(day, days, per_comp):
@@ -265,10 +293,11 @@ def visible(t):
 
 
 def day_comps():
-    """최근 30일 안에 가입이 있던 업체 전부의 그날(전날) 인원, 많은 순 [(업체, 인원), ...]. 0명인 업체도 넣는다.
+    """제휴 중인 업체 전부의 그날(전날) 인원, 많은 순 [(업체, 인원), ...]. 0명이어도 넣고, 제휴가 끝난 업체는 뺀다.
+    끝난 업체라도 그날 가입이 있으면 넣는다 (빼면 일자별 글의 합계와 안 맞는다).
     같은 인원끼리는 최근 30일 가입이 많은 순. summarize() 다음에 쓴다."""
     yc, recent = EXTRA["yday_comp"], EXTRA["recent"]
-    return sorted(((c, yc.get(c, 0)) for c in recent), key=lambda x: (-x[1], -recent[x[0]], x[0]))
+    return sorted(((c, yc.get(c, 0)) for c in {*ACTIVE, *yc}), key=lambda x: (-x[1], -recent[x[0]], x[0]))
 
 
 def build_comp_caption(day, per_comp):
