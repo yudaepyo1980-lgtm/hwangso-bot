@@ -75,7 +75,7 @@ def merge_remote():
 
 def signature(day, days, per_comp):
     """글에 나가는 숫자들의 지문 (일자별 인원 + 그날 업체별 인원 + 전월 비교)."""
-    data = [[n for _, n in days], sorted(pr.EXTRA["yday_comp"].items()), pr.EXTRA["prev_total"]]
+    data = [[n for _, n in days], pr.day_comps(), pr.EXTRA["prev_total"]]
     return hashlib.sha256(json.dumps(data, ensure_ascii=False).encode()).hexdigest()[:16]
 
 

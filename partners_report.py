@@ -90,11 +90,14 @@ def summarize(rows, day):
         elif pm_last.strftime("%Y-%m") == d[:7] and d <= pm_end.isoformat():
             prev_total += 1
     EXTRA.clear()
-    EXTRA.update(yday_comp=yc, prev_total=prev_total, pm=pm_last.month, pm_end=pm_end.day)
+    since = (day - dt.timedelta(days=ACTIVE_DAYS - 1)).isoformat()
+    recent = collections.Counter(c.strip() or "기타" for c, d in rows if since <= d.strip()[:10] <= day.isoformat())
+    EXTRA.update(recent=recent, yday_comp=yc, prev_total=prev_total, pm=pm_last.month, pm_end=pm_end.day)
     return days, per_comp
 
 
 EXTRA = {}
+ACTIVE_DAYS = 30   # 최근 며칠 안에 가입이 있던 업체를 업체별 보고에 넣을지 (그날 0명이어도 표기)
 
 
 def build_html(day, days, per_comp):
@@ -262,18 +265,21 @@ def visible(t):
 
 
 def day_comps():
-    """그날(전날) 가입이 있는 업체만 많은 순으로 [(업체, 인원), ...]. summarize() 다음에 쓴다."""
-    return EXTRA.get("yday_comp", collections.Counter()).most_common()
+    """최근 30일 안에 가입이 있던 업체 전부의 그날(전날) 인원, 많은 순 [(업체, 인원), ...]. 0명인 업체도 넣는다.
+    같은 인원끼리는 최근 30일 가입이 많은 순. summarize() 다음에 쓴다."""
+    yc, recent = EXTRA["yday_comp"], EXTRA["recent"]
+    return sorted(((c, yc.get(c, 0)) for c in recent), key=lambda x: (-x[1], -recent[x[0]], x[0]))
 
 
 def build_comp_caption(day, per_comp):
     """업체별 인원보고 글 (전날 하루 가입자 기준). 사진 글 한도(1024자)에 맞춰 목록 길이를 맞춘다."""
     comps = day_comps()
     total = sum(v for _, v in comps)
+    joined = [(c, v) for c, v in comps if v]
     medals = ["🥇", "🥈", "🥉"]
-    top = "\n".join(f"{medals[i]} {html.escape(c)} — {v:,}명" for i, (c, v) in enumerate(comps[:3])) or "집계된 가입이 없습니다"
+    top = "\n".join(f"{medals[i]} {html.escape(c)} — {v:,}명" for i, (c, v) in enumerate(joined[:3])) or "집계된 가입이 없습니다"
     head = (f"🏷 황소TV {day.month}월 {day.day}일 업체별 신규가입 현황\n\n"
-            f"📅 {day.month}월 {day.day}일 하루 {len(comps)}곳에서 {total:,}명 가입\n"
+            f"📅 {day.month}월 {day.day}일 하루 제휴업체 {len(comps)}곳 중 {len(joined)}곳에서 {total:,}명 가입\n"
             f"━━━━━━━━━━━━━\n{top}\n━━━━━━━━━━━━━\n")
     end = "\n파트너 여러분 덕분에 오늘도 성장합니다 🙏\n\n" + footer()
     if not comps:
@@ -300,18 +306,19 @@ PER_PAGE = 40   # 업체표 한 장에 들어가는 업체 수 (2열 x 20줄)
 
 
 def build_table_pages(day, per_comp):
-    """전날 가입이 있는 업체 순위표 (40곳씩 한 장). 0명인 날도 한 장은 만든다. [(height, html), ...]"""
+    """업체별 전날 가입 순위표 (40곳씩 한 장). 0명인 날도 한 장은 만든다. [(height, html), ...]"""
     comps = day_comps()
     total = sum(v for _, v in comps)
-    cmax = comps[0][1] if comps else 1
+    cmax = (comps[0][1] if comps else 0) or 1
+    joined = sum(1 for _, v in comps if v)
     pages = []
     n_pages = max(1, -(-len(comps) // PER_PAGE))
     for pi in range(n_pages):
         chunk = list(enumerate(comps))[pi * PER_PAGE:(pi + 1) * PER_PAGE]
         rows_n = max(1, -(-len(chunk) // 2))
         cells = "".join(
-            f'<div class="r{" t3" if i < 3 else ""}"><span class="k">{i + 1}</span><span class="n">{html.escape(c)}</span>'
-            f'<span class="b"><i style="width:{max(3, 100 * v / cmax):.1f}%"></i></span><span class="v">{v:,}<em>명</em></span></div>'
+            f'<div class="r{" t3" if i < 3 and v else ("" if v else " z")}"><span class="k">{i + 1}</span><span class="n">{html.escape(c)}</span>'
+            f'<span class="b"><i style="width:{max(3, 100 * v / cmax) if v else 0:.1f}%"></i></span><span class="v">{v:,}<em>명</em></span></div>'
             for i, (c, v) in chunk) or '<div class="none">집계된 가입이 없습니다</div>'
         height = 330 + rows_n * 62
         pages.append((height, f"""<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><style>
@@ -334,12 +341,13 @@ h2 span{{font-size:22px;color:#9aa1ad;font-weight:700;margin-left:12px;letter-sp
 .b i{{display:block;height:100%;background:#8b929e;border-radius:0 5px 5px 0}}
 .t3 .b i{{background:#e3172f}}
 .v{{width:84px;text-align:right;font-size:25px;font-weight:900}}
+.z .n,.z .v{{color:#7d8490}}
 .none{{grid-column:1/-1;font-size:24px;font-weight:700;color:#9aa1ad;line-height:52px}}
 .v em{{font-style:normal;font-size:15px;color:#9aa1ad;margin-left:2px}}
 .pg{{position:absolute;left:56px;right:56px;bottom:40px;display:flex;justify-content:space-between;font-size:18px;color:#7d8490;font-weight:700}}
 </style></head><body><div class="glow"></div><div class="wrap">
 <div class="top"><img src="file://{HERE}/assets/logo_x4.png"><div class="tag"><b>PARTNERS REPORT</b><span>{day.year}.{day.month:02d}.{day.day:02d} 기준</span></div></div>
-<h2>{day.month}월 {day.day}일 업체별 인원보고<span>{len(comps)}곳 · 총 {total:,}명 가입</span></h2>
+<h2>{day.month}월 {day.day}일 업체별 인원보고<span>전체 {len(comps)}곳 중 {joined}곳 · 총 {total:,}명 가입</span></h2>
 <div class="grid">{cells}</div></div>
 <div class="pg"><span>{day.month}월 {day.day}일 하루 신규가입 · 많은 순</span><span>{pi + 1} / {n_pages}</span></div>
 </body></html>"""))
