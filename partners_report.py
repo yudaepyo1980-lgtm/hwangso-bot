@@ -14,6 +14,7 @@ import json
 import os
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 import uuid
 
@@ -426,7 +427,13 @@ def edit_photo(message_id, png, caption=None):
                  + open(png, "rb").read() + f"\r\n--{b}--\r\n".encode())
     req = urllib.request.Request(f"https://api.telegram.org/bot{env('BOT_TOKEN')}/editMessageMedia", data=b"".join(parts),
                                  headers={"Content-Type": f"multipart/form-data; boundary={b}"})
-    return json.load(urllib.request.urlopen(req, timeout=60))
+    try:
+        return json.load(urllib.request.urlopen(req, timeout=60))
+    except urllib.error.HTTPError as e:
+        r = json.loads(e.read().decode("utf-8", "replace") or "{}")
+        if "message is not modified" in r.get("description", ""):   # 이미 같은 내용이면 고쳐진 것으로 본다
+            return {"ok": True, "result": {}}
+        return {"ok": False, "description": r.get("description") or f"HTTP {e.code}"}
 
 
 def make_images(day, days, per_comp, tag=""):
