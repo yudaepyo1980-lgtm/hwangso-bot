@@ -50,7 +50,7 @@ trap 'save; exit 0' TERM INT   # 실행이 취소돼도 마지막 상태를 저�
 keep sports sports.py &
 keep premium premium_editor.py &
 keep welcome welcome_bot.py &
-keep mirror mirror_user.py &
+# keep mirror mirror_user.py &   # 2027-01-01 누드티비 종료로 업체글 미러 끔
 keep partners partners_daily.py &
 ( while [ "$(date +%s)" -lt "$END" ]; do      # 10분마다 저장. /tmp/save_now 가 생기면(보고 게시 직후) 바로 저장
     n=0
